@@ -43,6 +43,15 @@ function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
+function pad2(value: number) {
+  return value < 10 ? `0${value}` : String(value);
+}
+
+function formatDate(iso: string) {
+  const date = new Date(iso);
+  return `${pad2(date.getDate())}/${pad2(date.getMonth() + 1)}/${date.getFullYear()}`;
+}
+
 function Card({ children, style }: { children: React.ReactNode; style?: any }) {
   return <View style={[s.card, style]}>{children}</View>;
 }
@@ -369,7 +378,7 @@ function ChatScreen({ state, setState }: { state: AppState; setState: React.Disp
     if (!active) return;
     const fillers = active.messages
       .filter((m) => m.role === "user")
-      .flatMap((m) => m.text.toLowerCase().match(/\b(euh|du coup|en fait|alors|hm)\b/g) || []);
+      .reduce<string[]>((acc, m) => acc.concat(m.text.toLowerCase().match(/\b(euh|du coup|en fait|alors|hm)\b/g) || []), []);
     patchConversation(active.id, {
       status: "finished",
       endedAt: new Date().toISOString(),
@@ -419,7 +428,7 @@ function ChatScreen({ state, setState }: { state: AppState; setState: React.Disp
           <View style={s.chatHeader}>
             <View>
               <Text style={s.h3}>{scene.icon} {scene.title}</Text>
-              <Text style={s.mutedSmall}>{persona.icon} {persona.title} · ⏱ {String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}</Text>
+              <Text style={s.mutedSmall}>{persona.icon} {persona.title} · ⏱ {pad2(Math.floor(seconds / 60))}:{pad2(seconds % 60)}</Text>
             </View>
             <Btn title="Interrompre" variant="ghost" small onPress={interrupt} />
           </View>
@@ -532,7 +541,7 @@ function ProgressScreen({ state, setState }: { state: AppState; setState: React.
         <Card key={session.id} style={{ marginBottom: 10 }}>
           <Text style={s.h3}>{session.title}</Text>
           <Text style={s.mutedSmall}>
-            {new Date(session.createdAt).toLocaleDateString("fr-FR")} · {session.metrics.wordCount} mots · {session.score}/100
+            {formatDate(session.createdAt)} · {session.metrics.wordCount} mots · {session.score}/100
           </Text>
           <Text style={s.muted}>{session.transcript}</Text>
           <View style={{ height: 8 }} />
@@ -728,10 +737,33 @@ function AppContent() {
   );
 }
 
+class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: string | null }> {
+  state = { error: null as string | null };
+
+  static getDerivedStateFromError(error: any) {
+    return { error: String(error?.message || error) };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <SafeAreaView style={[s.root, { justifyContent: "center", padding: 24 }]}>
+          <Text style={s.h1}>Une erreur est survenue</Text>
+          <Text style={s.muted}>{this.state.error}</Text>
+          <Text style={s.footnote}>Redémarrez l'application. Si le problème persiste, réinstallez la dernière version.</Text>
+        </SafeAreaView>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
-      <AppContent />
+      <ErrorBoundary>
+        <AppContent />
+      </ErrorBoundary>
     </SafeAreaProvider>
   );
 }

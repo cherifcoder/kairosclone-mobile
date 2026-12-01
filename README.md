@@ -5,7 +5,7 @@ Version mobile autonome du projet `kairosclone` : toutes les données sont stock
 
 ## Télécharger l'APK
 
-👉 **https://github.com/cherifcoder/kairosclone-mobile/releases/download/v1.0.0/app-debug.apk**
+👉 **https://github.com/cherifcoder/kairosclone-mobile/releases/download/v1.0.1/app-debug.apk**
 
 Ouvrez ce lien sur votre téléphone Android, téléchargez le fichier `app-debug.apk`, autorisez l'installation de sources inconnues, puis installez.
 

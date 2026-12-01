@@ -21,7 +21,7 @@ export function analyzePractice(input: {
   averagePitch?: number;
 }): Analysis {
   const transcript = (input.transcript || "").trim();
-  const words = transcript.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
+  const words = transcript.split(/\s+/).filter((w) => /[a-zA-Z0-9À-ÿ]/.test(w));
   const durationSec = Math.max(1, input.durationMs / 1000);
   const wpm = Math.round((words.length / durationSec) * 60);
   const fillers = transcript.match(FILLERS) || [];

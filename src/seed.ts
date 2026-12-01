@@ -111,8 +111,24 @@ export const personas: Persona[] = [
   { id: "timide", title: "Timide", icon: "🙈", description: "Vous met à l'aise en partageant ses hésitations.", tone: "doucement gêné, sympathique" },
 ];
 
+/** Slug ASCII sans String.normalize(), non supporté par Hermes (React Native). */
+function slug(input: string): string {
+  const map: Record<string, string> = {
+    à: "a", â: "a", ä: "a", é: "e", è: "e", ê: "e", ë: "e",
+    î: "i", ï: "i", ô: "o", ö: "o", û: "u", ù: "u", ü: "u",
+    ç: "c", ñ: "n", œ: "oe", æ: "ae", ÿ: "y",
+  };
+  return input
+    .toLowerCase()
+    .split("")
+    .map((char) => map[char] || char)
+    .join("")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 const prompt = (title: string, ...items: string[]): ThemeFamily => ({
-  id: title.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-"),
+  id: slug(title),
   title,
   icon: "✨",
   prompts: items,
