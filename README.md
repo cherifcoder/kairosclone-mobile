@@ -5,7 +5,7 @@ Version mobile autonome du projet `kairosclone` : toutes les données sont stock
 
 ## Télécharger l'APK
 
-👉 **https://github.com/cherifcoder/kairosclone-mobile/releases/download/v1.0.2/app-release.apk**
+👉 **https://github.com/cherifcoder/kairosclone-mobile/releases/download/v1.0.3/app-release.apk**
 
 Ouvrez ce lien sur votre téléphone Android, téléchargez le fichier `app-release.apk`, autorisez l'installation de sources inconnues, puis installez.
 
@@ -15,7 +15,7 @@ Ouvrez ce lien sur votre téléphone Android, téléchargez le fichier `app-rele
 
 - **Accueil** : série journalière, statistiques, séance du jour, accès rapide.
 - **Entraînement** : 12 exercices, 24 thèmes, analyse du texte saisi (débit, mots, hésitations, pauses, score) et retour de l'agent.
-- **Conversation IA** : 8 scènes × 5 caractères, relance automatique, interruption, timer 3 min, débrief.
+- **Conversation IA** : 8 scènes × 5 caractères, relance automatique, interruption, timer 3 min, débrief, **mode vocal** (micro + lecture vocale des réponses).
 - **Programmes** : 4 parcours guidés (confiance, entretien, débats, diction).
 - **Progrès** : graphique, historique, détail et suppression des séances.
 - **Profil** : nom, niveau, centres d'intérêt, configuration serveur et IA externe optionnelle, effacement des données.

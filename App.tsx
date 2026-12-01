@@ -8,6 +8,9 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  PermissionsAndroid,
+  Platform,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -16,6 +19,19 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+
+let Voice: any = null;
+let Tts: any = null;
+try {
+  Voice = require("@react-native-voice/voice").default;
+} catch {
+  Voice = null;
+}
+try {
+  Tts = require("react-native-tts").default;
+} catch {
+  Tts = null;
+}
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { catalog } from "./src/seed";
@@ -305,7 +321,13 @@ function ChatScreen({ state, setState }: { state: AppState; setState: React.Disp
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [seconds, setSeconds] = useState(180);
+  const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [voiceMode, setVoiceMode] = useState(false);
   const scrollRef = useRef<any>(null);
+  const voiceTextRef = useRef("");
+  const sendRef = useRef<(text?: string) => void>(() => {});
+  const voiceModeRef = useRef(false);
 
   const active = state.conversations.find((c) => c.status === "active") || null;
   const scene = catalog.scenes.find((x) => x.id === (active?.sceneId || sceneId)) || catalog.scenes[0];
@@ -326,6 +348,94 @@ function ChatScreen({ state, setState }: { state: AppState; setState: React.Disp
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active?.id]);
+
+  useEffect(() => {
+    if (!Tts) return;
+    Tts.setDefaultLanguage("fr-FR").catch(() => {});
+    Tts.setDefaultRate(0.5, true).catch(() => {});
+    const onFinish = () => setSpeaking(false);
+    const onCancel = () => setSpeaking(false);
+    Tts.addEventListener("tts-finish", onFinish);
+    Tts.addEventListener("tts-cancel", onCancel);
+    return () => {
+      try { Tts.removeEventListener("tts-finish", onFinish); } catch {}
+      try { Tts.removeEventListener("tts-cancel", onCancel); } catch {}
+      try { Tts.stop(); } catch {}
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!Voice) return;
+    Voice.onSpeechStart = () => setListening(true);
+    Voice.onSpeechEnd = () => {
+      setListening(false);
+      if (voiceModeRef.current) {
+        setTimeout(() => {
+          const text = voiceTextRef.current.trim();
+          if (text) sendRef.current(text);
+        }, 350);
+      }
+    };
+    Voice.onSpeechError = () => setListening(false);
+    Voice.onSpeechResults = (e: any) => {
+      const text = String(e?.value?.[0] || "").trim();
+      if (text) {
+        voiceTextRef.current = text;
+        setInput(text);
+      }
+    };
+    return () => {
+      try { Voice.destroy().then(Voice.removeAllListeners); } catch {}
+    };
+  }, []);
+
+  async function startListening() {
+    if (!Voice) {
+      Alert.alert("Voix indisponible", "Installez la dernière version de l'app ou utilisez le clavier.");
+      return;
+    }
+    try {
+      if (Platform.OS === "android") {
+        const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+        if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+          Alert.alert("Microphone", "Autorisez le micro pour utiliser la conversation vocale.");
+          return;
+        }
+      }
+      try { Tts?.stop(); } catch {}
+      setSpeaking(false);
+      voiceTextRef.current = "";
+      setInput("");
+      await Voice.start("fr-FR");
+      setListening(true);
+    } catch {
+      setListening(false);
+      Alert.alert("Voix", "Impossible de démarrer la reconnaissance vocale.");
+    }
+  }
+
+  async function stopListening(autoSend = true) {
+    try { await Voice.stop(); } catch {}
+    setListening(false);
+    if (autoSend) {
+      setTimeout(() => {
+        const text = voiceTextRef.current.trim();
+        if (text) void send(text);
+      }, 300);
+    }
+  }
+
+  function speak(text: string) {
+    if (!Tts) return;
+    try {
+      setSpeaking(true);
+      Tts.stop();
+      Tts.setDefaultLanguage("fr-FR");
+      Tts.speak(text);
+    } catch {
+      setSpeaking(false);
+    }
+  }
 
   function start() {
     const topic = catalog.themes.find((t) => t.id === topicId);
@@ -353,19 +463,23 @@ function ChatScreen({ state, setState }: { state: AppState; setState: React.Disp
     }));
   }
 
-  async function send() {
-    if (!active || busy || !input.trim()) return;
-    const text = input.trim();
-    setInput("");
+  async function send(override?: string) {
+    const text = String(override ?? input).trim();
+    if (!active || busy || !text) return;
+    if (override === undefined) setInput("");
+    voiceTextRef.current = "";
     setBusy(true);
-    const messages: ChatMessage[] = [...active.messages, { role: "user", text, at: new Date().toISOString() }];
+    const messages: ChatMessage[] = [...active.messages, { role: "user" as const, text, at: new Date().toISOString() }];
+    patchConversation(active.id, { messages });
     const reply = await generateReply({ scene, persona, history: messages, userText: text, topics: state.profile.topics });
-    patchConversation(active.id, {
-      messages: [...messages, { role: "assistant", text: reply.text, at: new Date().toISOString() }],
-    });
+    const withReply: ChatMessage[] = [...messages, { role: "assistant" as const, text: reply.text, at: new Date().toISOString() }];
+    patchConversation(active.id, { messages: withReply });
     setBusy(false);
+    if (voiceMode) speak(reply.text);
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
   }
+  sendRef.current = send;
+  voiceModeRef.current = voiceMode;
 
   function interrupt() {
     if (!active) return;
@@ -376,6 +490,10 @@ function ChatScreen({ state, setState }: { state: AppState; setState: React.Disp
 
   function finish(auto = false) {
     if (!active) return;
+    try { Voice?.stop(); } catch {}
+    try { Tts?.stop(); } catch {}
+    setListening(false);
+    setSpeaking(false);
     const fillers = active.messages
       .filter((m) => m.role === "user")
       .reduce<string[]>((acc, m) => acc.concat(m.text.toLowerCase().match(/\b(euh|du coup|en fait|alors|hm)\b/g) || []), []);
@@ -421,19 +539,26 @@ function ChatScreen({ state, setState }: { state: AppState; setState: React.Disp
           </Card>
           <View style={{ height: 14 }} />
           <Btn title="Démarrer la conversation" onPress={start} />
-          <Text style={s.footnote}>Agent local gratuit par défaut. Ajoutez une clé dans Profil pour utiliser un LLM externe.</Text>
+          <Text style={s.footnote}>Agent local gratuit par défaut. Activez le mode vocal dans la conversation pour parler avec l'IA. Ajoutez une clé dans Profil pour une IA en ligne.</Text>
         </ScrollView>
       ) : (
         <>
           <View style={s.chatHeader}>
-            <View>
+            <View style={{ flex: 1 }}>
               <Text style={s.h3}>{scene.icon} {scene.title}</Text>
-              <Text style={s.mutedSmall}>{persona.icon} {persona.title} · ⏱ {pad2(Math.floor(seconds / 60))}:{pad2(seconds % 60)}</Text>
+              <Text style={s.mutedSmall}>
+                {persona.icon} {persona.title} · ⏱ {pad2(Math.floor(seconds / 60))}:{pad2(seconds % 60)} · {state.ai.apiKey ? "IA en ligne" : "IA locale"}
+              </Text>
             </View>
-            <Btn title="Interrompre" variant="ghost" small onPress={interrupt} />
+            <View style={{ gap: 6, alignItems: "flex-end" }}>
+              <TouchableOpacity onPress={() => setVoiceMode((v) => !v)} style={[s.voiceToggle, voiceMode && s.voiceToggleActive]}>
+                <Text style={s.voiceToggleText}>{voiceMode ? "🎙 Vocal ON" : "🎙 Vocal"}</Text>
+              </TouchableOpacity>
+              <Btn title="Interrompre" variant="ghost" small onPress={interrupt} />
+            </View>
           </View>
 
-          <ScrollView ref={scrollRef} style={s.chatList} contentContainerStyle={{ padding: 16 }}>
+          <ScrollView ref={scrollRef} style={s.chatList} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
             {active.messages.map((message, index) => (
               <View key={index} style={[s.msg, message.role === "user" ? s.msgUser : s.msgAssistant]}>
                 <Text style={s.msgText}>{message.text}</Text>
@@ -448,18 +573,51 @@ function ChatScreen({ state, setState }: { state: AppState; setState: React.Disp
           </ScrollView>
 
           {active.status === "active" ? (
-            <View style={s.compose}>
-              <TextInput style={s.input} value={input} onChangeText={setInput} placeholder="Votre réponse…" placeholderTextColor={C.muted} />
-              <Btn title={busy ? "…" : "Envoyer"} onPress={send} disabled={busy || !input.trim()} />
-              <Btn title="Finir" variant="danger" small onPress={() => finish()} />
+            <View>
+              {(listening || speaking) && (
+                <Text style={s.voiceStatus}>{listening ? "🎤 Écoute en cours… touchez le micro pour envoyer" : "🔊 L'IA répond à voix haute…"}</Text>
+              )}
+              <View style={s.compose}>
+                {voiceMode && (
+                  <TouchableOpacity
+                    onPress={() => (listening ? void stopListening(true) : void startListening())}
+                    style={[s.micBtn, listening && s.micBtnActive]}
+                  >
+                    <Text style={s.micBtnText}>{listening ? "⏹" : "🎤"}</Text>
+                  </TouchableOpacity>
+                )}
+                <TextInput
+                  style={[s.input, s.composeInput]}
+                  value={input}
+                  onChangeText={setInput}
+                  placeholder={listening ? "Je vous écoute…" : "Votre message…"}
+                  placeholderTextColor={C.muted}
+                  multiline
+                />
+                <TouchableOpacity
+                  onPress={() => void send()}
+                  disabled={busy || !input.trim()}
+                  style={[s.sendBtn, (busy || !input.trim()) && s.btnDisabled]}
+                >
+                  <Text style={s.sendBtnText}>{busy ? "…" : "➤"}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => finish()} style={s.endBtn}>
+                  <Text style={s.endBtnText}>Finir</Text>
+                </TouchableOpacity>
+              </View>
             </View>
           ) : (
             <View style={s.compose}>
-              <Btn title="Nouvelle conversation" onPress={() => {
-                patchConversation(active.id, { status: "finished" });
-                setState((current) => ({ ...current, conversations: current.conversations.map((c) => ({ ...c, status: "finished" as const })) }));
-                setInput("");
-              }} />
+              <Btn
+                title="Nouvelle conversation"
+                onPress={() => {
+                  setState((current) => ({
+                    ...current,
+                    conversations: current.conversations.map((c) => ({ ...c, status: "finished" as const })),
+                  }));
+                  setInput("");
+                }}
+              />
             </View>
           )}
         </>
@@ -816,7 +974,19 @@ const s = StyleSheet.create({
   msgAssistant: { alignSelf: "flex-start", backgroundColor: C.card2, borderWidth: 1, borderColor: C.border },
   msgUser: { alignSelf: "flex-end", backgroundColor: C.accent },
   msgText: { color: C.text, fontSize: 14, lineHeight: 20 },
-  compose: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderTopWidth: 1, borderTopColor: C.border },
+  compose: { flexDirection: "row", alignItems: "flex-end", gap: 8, padding: 10, borderTopWidth: 1, borderTopColor: C.border, backgroundColor: C.bg },
+  composeInput: { flex: 1, minHeight: 44, maxHeight: 120, paddingTop: 10, paddingBottom: 10 },
+  sendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+  sendBtnText: { color: "#fff", fontSize: 18, fontWeight: "700" },
+  endBtn: { height: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: C.danger, alignItems: "center", justifyContent: "center" },
+  endBtnText: { color: "#fff", fontSize: 13, fontWeight: "700" },
+  voiceToggle: { borderWidth: 1, borderColor: C.border, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: C.card2 },
+  voiceToggleActive: { borderColor: C.accent, backgroundColor: "rgba(139,125,255,0.25)" },
+  voiceToggleText: { color: C.text, fontSize: 11 },
+  micBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.card2, borderWidth: 1, borderColor: C.border, alignItems: "center", justifyContent: "center" },
+  micBtnActive: { backgroundColor: C.danger, borderColor: C.danger },
+  micBtnText: { fontSize: 20 },
+  voiceStatus: { color: C.accent, fontSize: 12, paddingHorizontal: 12, paddingTop: 8 },
   day: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.card2, borderRadius: 10, padding: 10, marginBottom: 8 },
   dayNum: { color: C.green, fontWeight: "800", width: 34 },
   chart: { flexDirection: "row", alignItems: "flex-end", height: 150, marginTop: 10 },
