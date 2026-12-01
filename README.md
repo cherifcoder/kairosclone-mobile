@@ -5,11 +5,11 @@ Version mobile autonome du projet `kairosclone` : toutes les données sont stock
 
 ## Télécharger l'APK
 
-👉 **https://github.com/cherifcoder/kairosclone-mobile/releases/download/v1.0.1/app-debug.apk**
+👉 **https://github.com/cherifcoder/kairosclone-mobile/releases/download/v1.0.2/app-release.apk**
 
-Ouvrez ce lien sur votre téléphone Android, téléchargez le fichier `app-debug.apk`, autorisez l'installation de sources inconnues, puis installez.
+Ouvrez ce lien sur votre téléphone Android, téléchargez le fichier `app-release.apk`, autorisez l'installation de sources inconnues, puis installez.
 
-> L'APK est signé avec la clé de debug Android : il s'installe normalement mais n'est pas destiné au Google Play Store.
+> Cet APK de release contient le bundle JavaScript (`index.android.bundle`) : il fonctionne sans Metro ni câble USB. Il est signé avec la clé de debug fournie par React Native, donc installable directement, mais non destiné au Google Play Store.
 
 ## Modules
 
